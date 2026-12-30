@@ -1,6 +1,5 @@
 ;;; -*- lexical-binding: t -*-
 
-;; [[file:README.org::*Emacs: Baby steps to parsing voice commands with peg.el][Emacs: Baby steps to parsing voice commands with peg.el:7]]
 (defun scpeg-command-p (text)
   "Return non-nil if TEXT can be parsed by `scpeg-command'."
 	(with-temp-buffer
@@ -9,9 +8,7 @@
 		(condition-case nil
 				(peg-parse scpeg-command)
 			(error nil))))
-;; Emacs: Baby steps to parsing voice commands with peg.el:7 ends here
 
-;; [[file:README.org::*Emacs: Baby steps to parsing voice commands with peg.el][Emacs: Baby steps to parsing voice commands with peg.el:9]]
 (defun scpeg-run (text)
 	"Try to run commands in TEXT.
 Return TEXT if not parsed. This function can be added to `whisper-insert-text-at-point'."
@@ -23,9 +20,7 @@ Return TEXT if not parsed. This function can be added to `whisper-insert-text-at
 		 ((listp result)
 			(eval (car result) t)
 			nil))))
-;; Emacs: Baby steps to parsing voice commands with peg.el:9 ends here
 
-;; [[file:README.org::*Emacs: Baby steps to parsing voice commands with peg.el][Emacs: Baby steps to parsing voice commands with peg.el:11]]
 (defun scpeg-evaluate (text)
 	"Try to run commands in TEXT. Return the stack."
 	(with-temp-buffer
@@ -34,22 +29,14 @@ Return TEXT if not parsed. This function can be added to `whisper-insert-text-at
 		(let ((case-fold-search t))
 			(peg-run (peg scpeg-command)))))
 ;; (scpeg-run "Hello world")
-;; Emacs: Baby steps to parsing voice commands with peg.el:11 ends here
 
-;; [[file:README.org::*Emacs: Baby steps to parsing voice commands with peg.el][Emacs: Baby steps to parsing voice commands with peg.el:12]]
 (define-peg-rule sp () (+ (or " " "," "-" "." "!")))
-;; Emacs: Baby steps to parsing voice commands with peg.el:12 ends here
 
-;; [[file:README.org::*Emacs: Baby steps to parsing voice commands with peg.el][Emacs: Baby steps to parsing voice commands with peg.el:14]]
 (define-peg-rule phrase () (substring (+ (any))))
-;; Emacs: Baby steps to parsing voice commands with peg.el:14 ends here
 
-;; [[file:README.org::*Emacs: Baby steps to parsing voice commands with peg.el][Emacs: Baby steps to parsing voice commands with peg.el:16]]
 (define-peg-rule sign () (or "+" "-" ""))
 (define-peg-rule digit () [0-9])
-;; Emacs: Baby steps to parsing voice commands with peg.el:16 ends here
 
-;; [[file:README.org::*Emacs: Baby steps to parsing voice commands with peg.el][Emacs: Baby steps to parsing voice commands with peg.el:19]]
 (eval-and-compile
 	(defconst scpeg-number-words
 		'(("sixty" . 60)
@@ -97,9 +84,7 @@ Return TEXT if not parsed. This function can be added to `whisper-insert-text-at
 			(goto-char (point-min))
 			(peg-run (peg number)))
 		'(4))))
-;; Emacs: Baby steps to parsing voice commands with peg.el:19 ends here
 
-;; [[file:README.org::*Emacs: Baby steps to parsing voice commands with peg.el][Emacs: Baby steps to parsing voice commands with peg.el:20]]
 (defun scpeg-parse-number-words (values)
 	"Combine VALUES into one number."
 	(let ((total 0)
@@ -124,9 +109,7 @@ Return TEXT if not parsed. This function can be added to `whisper-insert-text-at
 									(and (substring (and sign digit (* digit)))
 											 `(number -- (string-to-number number)))
 									compound-number-words))
-;; Emacs: Baby steps to parsing voice commands with peg.el:20 ends here
 
-;; [[file:README.org::*Emacs: More steps towards parsing voice commands with peg.el][Emacs: More steps towards parsing voice commands with peg.el:3]]
 (require 'peg)
 (eval-and-compile
 	(defun scpeg-expand-pattern (pattern)
@@ -199,9 +182,7 @@ Return TEXT if not parsed. This function can be added to `whisper-insert-text-at
 								 '(number)))
 	(should (equal (scpeg-get-args '("test" (number1 number) "and" (number2 number)))
 								 '(number1 number2))))
-;; Emacs: More steps towards parsing voice commands with peg.el:3 ends here
 
-;; [[file:README.org::*Emacs: More steps towards parsing voice commands with peg.el][Emacs: More steps towards parsing voice commands with peg.el:6]]
 (defvar scpeg-commands nil "List of commands.")
 
 (eval-and-compile
@@ -251,4 +232,3 @@ REST can include the following keywords:
 			 (define-peg-rule scpeg-command () (or ,@scpeg-commands)))))
 
 (provide 'scpeg-core)
-;; Emacs: More steps towards parsing voice commands with peg.el:6 ends here

@@ -1,6 +1,7 @@
 #+ELEVENTY_COLLECTIONS: _posts
 #+ELEVENTY_BASE_DIR: ~/sync/static-blog/
 #+ELEVENTY_BASE_URL: https://sachachua.com
+#+PROPERTY: header-args:emacs-lisp+   :comments no
 
 * Emacs: Baby steps to parsing voice commands with peg.el   :emacs:SpeechRecognition:elisp:
 :PROPERTIES:
@@ -565,7 +566,7 @@ Then the commands:
 (scpeg-defun down ("down" number)
 	"Go down NUMBER lines."
 	(forward-line number))
-(sc-voice-defun up-paragraphs ("up" number "paragraph")
+(scpeg-defun up-paragraphs ("up" number "paragraph")
 	"Go up NUMBER paragraphs."
 	:depth -10
 	(forward-paragraph (- number)))
