@@ -1,0 +1,583 @@
+#+ELEVENTY_COLLECTIONS: _posts
+#+ELEVENTY_BASE_DIR: ~/sync/static-blog/
+#+ELEVENTY_BASE_URL: https://sachachua.com
+
+* Emacs: Baby steps to parsing voice commands with peg.el   :emacs:SpeechRecognition:elisp:
+:PROPERTIES:
+:EXPORT_DATE: 2026-12-29T13:22:11-0500
+:EXPORT_ELEVENTY_PERMALINK: /blog/2026/12/emacs-baby-steps-to-parsing-voice-commands-with-peg-el/
+:EXPORT_ELEVENTY_FILE_NAME: blog/2026/12/emacs-baby-steps-to-parsing-voice-commands-with-peg-el/
+:EXPORT_MODIFIED: 2026-12-29T19:31:53-0500
+:END:
+
+#+begin_update
+[2026-12-29]: Part 2: [[https://sachachua.com/blog/2026/12/emacs-more-steps-towards-parsing-voice-commands-with-peg-el/][Emacs: More steps towards parsing voice commands with peg.el]] . Also updated the code here to work with the code there better. [[https://github.com/sachac/speech-commands-peg][Code is on Github]]
+#+end_update
+
+In [[https://emacsconf.org/2026/talks/align][EmacsConf 2026 - Text alignment in Emacs]], Jeff Trull demonstrated how to use peg.el to parse expression grammars. Peg.el is [[https://github.com/emacs-mirror/emacs/blob/master/lisp/progmodes/peg.el][built into Emacs]] and it's also available via [[https://elpa.gnu.org/devel/peg.html][ELPA]]. There's an info node for it: [[https://www.gnu.org/software/emacs/manual/html_node/elisp/Parsing-Expression-Grammars.html][(elisp) Writing PEG Rules]]. [[https://github.com/emacs-mirror/emacs/blob/master/test/lisp/progmodes/peg-tests.el][peg-tests.el]] has a bunch of useful functions. [[https://github.com/alphapapa/org-ql][org-ql]] uses peg to parse search queries, constructing the ruleset in =org-ql--def-query-string-to-sexp-fn=.
+
+I want to figure out if I can move my voice commands to peg.el instead of [[https://github.com/ErikPrantare/phony.el][phony.el]] because I recently switched my speech recognition backend to Cohere Transcribe 2 Nano and the clean transcription mode follows English conventions of using digits for large numbers and number words for small ones (ex: "kill 20 lines", "insert five lines"). The implementation in phony.el assumes a grammar-constrained speech decoder that works the way Talon Voice does, while I've been experimenting with an unconstrained speech recognition engine because I primarily use it for dictation. Anyway, the Emacs by Voice meetup is tomorrow (https://galene.sachachua.com/group/sacha/ , [2026-12-30 Wed 09:00] UTC -0500 = Wed Dec 30 0900H EST / 0800H CST / 0700H MST / 0600H PST / 1400H UTC / 1500H CET / 1600H EET / 1930H IST / 2200H +08 / 2300H JST), so I wanted to write down my notes and see how far I get.
+
+The kinds of things I eventually want to parse:
+
+- kill 5 lines
+- kill five lines
+- jump 25 (go to a specified line)
+- remind me to ...
+- remind me today to ...
+- remind me in five days to ...
+
+First, baby steps! This is how to parse "hello" with peg.el.
+
+#+begin_src emacs-lisp :lexical t
+(require 'peg)
+(with-temp-buffer
+	(insert "hello")
+	(goto-char (point-min))
+	(with-peg-rules
+			((hello "hello"))
+		(peg-parse hello)))
+#+end_src
+
+It will result in a parse error if we give it a different string.
+
+#+begin_src emacs-lisp :eval no :lexical t
+(with-temp-buffer
+	(insert "bye")
+	(goto-char (point-min))
+	(with-peg-rules
+			((hello "hello"))
+		(peg-parse hello)))
+#+end_src
+
+Let's parse multiple commands by using =or=.
+
+#+begin_src emacs-lisp :lexical t
+(with-temp-buffer
+	(insert "bye")
+	(goto-char (point-min))
+	(with-peg-rules
+			((hello "hello")
+			 (bye "bye")
+			 (command (or hello bye)))
+		(peg-parse command)))
+#+end_src
+
+Let's define the rules outside.
+
+#+begin_src emacs-lisp :lexical t
+(define-peg-rule hello () "hello")
+(define-peg-rule bye () "bye")
+(define-peg-rule scpeg-command () (or hello bye))
+(with-temp-buffer
+	(insert "bye")
+	(goto-char (point-min))
+	(peg-parse scpeg-command))
+#+end_src
+
+Now I want to run some code. =peg-parse= checks if something parses, =peg-run= runs it and puts "Bye" in the =*Messages*= buffer.
+
+#+begin_src emacs-lisp :lexical t
+(define-peg-rule hello () "hello" (action (message "Hello")))
+(define-peg-rule bye () "bye" (action (message "Bye")))
+(define-peg-rule scpeg-command () (or hello bye))
+(with-temp-buffer
+	(insert "bye")
+	(goto-char (point-min))
+	(peg-run (peg scpeg-command)))
+#+end_src
+
+Let's add some convenience functions so that I don't have to keep creating a temporary buffer. Also, we may need to evaluate things within a different context (the original buffer we're looking at), so we should separate the parsing from the evaluation: temporary buffer for parsing, then eval the form returned in the original context.
+
+peg.el needs lexical binding, so let's add a lexical-binding cookie to my scpeg-core.el file.
+
+#+begin_src emacs-lisp :lexical t :results silent :tangle "~/proj/speech-commands-peg/scpeg-core.el" :comments no
+;;; -*- lexical-binding: t -*-
+#+end_src
+
+#+begin_src emacs-lisp :lexical t :results silent :tangle "~/proj/speech-commands-peg/scpeg-core.el"
+(defun scpeg-command-p (text)
+  "Return non-nil if TEXT can be parsed by `scpeg-command'."
+	(with-temp-buffer
+		(insert text)
+		(goto-char (point-min))
+		(condition-case nil
+				(peg-parse scpeg-command)
+			(error nil))))
+#+end_src
+
+#+begin_src emacs-lisp :lexical t :results silent
+(defun scpeg-evaluate (text)
+	"Try to run commands in TEXT. Return the stack."
+	(with-temp-buffer
+		(insert text)
+		(goto-char (point-min))
+		(peg-run (peg scpeg-command))))
+#+end_src
+
+#+begin_src emacs-lisp :lexical t :results silent :tangle "~/proj/speech-commands-peg/scpeg-core.el"
+(defun scpeg-run (text)
+	"Try to run commands in TEXT.
+Return TEXT if not parsed. This function can be added to `whisper-insert-text-at-point'."
+	(interactive "MCommand: ")
+	(let ((result (scpeg-evaluate text)))
+		(cond
+		 ((null result) text)
+		 ((eq result t) nil) 								; parsed, no return
+		 ((listp result)
+			(eval (car result) t)
+			nil))))
+#+end_src
+
+Let's add a multi-word phrase. Longer matches need to go before shorter ones, because peg stops at the first match. This should put "Hello world" in the =*Messages*= buffer.
+
+#+begin_src emacs-lisp :lexical t :results silent
+(define-peg-rule hello-world () "hello world" (action (message "Hello world")))
+(define-peg-rule hello () "hello" (action (message "Hello")))
+(define-peg-rule bye () "bye" (action (message "Bye")))
+(define-peg-rule scpeg-command () (or hello-world hello bye))
+(scpeg-run "hello world")
+#+end_src
+
+Speech recognition often has different capitalization. Let's set =case-fold-search= to t.
+
+#+begin_src emacs-lisp :lexical t :results silent :tangle "~/proj/speech-commands-peg/scpeg-core.el"
+(defun scpeg-evaluate (text)
+	"Try to run commands in TEXT. Return the stack."
+	(with-temp-buffer
+		(insert text)
+		(goto-char (point-min))
+		(let ((case-fold-search t))
+			(peg-run (peg scpeg-command)))))
+;; (scpeg-run "Hello world")
+#+end_src
+
+Punctuation is a little trickier to deal with. We need to replace all spaces with an expression that matches dashes, commas, periods, etc. Let's do this manually first.
+
+#+begin_src emacs-lisp :lexical t :results silent :tangle "~/proj/speech-commands-peg/scpeg-core.el"
+(define-peg-rule sp () (+ (or " " "," "-" "." "!")))
+#+end_src
+
+#+begin_src emacs-lisp :lexical t :results silent
+(define-peg-rule hello-world () "hello" sp "world"
+								 (action (message "Hello world")))
+(scpeg-run "Hello. World.")
+#+end_src
+
+#+RESULTS:
+:results:
+:end:
+
+Let's match phrases. This means learning how to use =substring= to push things onto =peg--stack=, and =pop= to get it off again.
+
+#+begin_src emacs-lisp :lexical t :results silent :tangle "~/proj/speech-commands-peg/scpeg-core.el"
+(define-peg-rule phrase () (substring (+ (any))))
+#+end_src
+
+#+begin_src emacs-lisp :lexical t :results silent
+(define-peg-rule
+		hello-name ()
+		"hello" sp phrase
+		(action (let ((name (pop peg--stack))) (message "Hello there, %s" name))))
+(define-peg-rule scpeg-command () (or hello-world hello-name hello bye))
+(scpeg-run "Hello, Dolly!")
+#+end_src
+
+Now let's do numbers. This puts 42 on the stack.
+
+#+begin_src emacs-lisp :lexical t :tangle "~/proj/speech-commands-peg/scpeg-core.el"
+(define-peg-rule sign () (or "+" "-" ""))
+(define-peg-rule digit () [0-9])
+#+end_src
+
+#+begin_src emacs-lisp :lexical t
+(define-peg-rule
+		number ()
+		(and (substring (and sign digit (* digit)))
+				 `(number -- (string-to-number number))))
+#+end_src
+
+#+begin_src emacs-lisp :lexical t
+(let ((case-fold-search t))
+	(with-temp-buffer
+		(insert "42")
+		(goto-char (point-min))
+		(peg-run (peg number))))
+#+end_src
+
+#+RESULTS:
+:results:
+| 42 |
+:end:
+
+Some speech-to-text engines give only number words or use the English convention of using number words for small numbers such as four.
+
+#+begin_src emacs-lisp :lexical t :results silent :tangle "~/proj/speech-commands-peg/scpeg-core.el"
+(eval-and-compile
+	(defconst scpeg-number-words
+		'(("sixty" . 60)
+			("seventy" . 70)
+			("eighty" . 80)
+			("ninety" . 90)
+			("fourteen" . 14)
+			("sixteen" . 16)
+			("seventeen" . 17) ("eighteen" . 18) ("nineteen" . 19)
+			("zero" . 0) ("one" . 1) ("two" . 2) ("three" . 3) ("four" . 4)
+			("five" . 5) ("six" . 6) ("seven" . 7) ("eight" . 8) ("nine" . 9)
+			("ten" . 10) ("eleven" . 11) ("twelve" . 12) ("thirteen" . 13)
+			("fifteen" . 15)
+			("twenty" . 20)
+			("thirty" . 30)
+			("forty" . 40)
+			("fifty" . 50)
+
+			("hundred" . 100)
+			("thousand" . 1000)
+			("million" . 1000000))
+		"Spelled-out numbers."))
+
+;; sort :key is Emacs 30+, very handy
+(defmacro sc-define-dictionary (name alist)
+	"Define a dictionary rule named NAME for ALIST."
+	(let ((keys (sort (mapcar #'car (symbol-value alist)) :key #'length :reverse t)))
+		`(define-peg-rule ,name () (substring (or
+																					 ,@keys))
+											;; weirdness to get around ` handling in define-peg-rule
+											,(list '\` `(s -- (cdr (assoc-string s ,alist t)))))))
+
+(sc-define-dictionary number-word scpeg-number-words)
+(define-peg-rule number ()
+		(or
+		 (and (substring (and sign digit (* digit)))
+					`(number -- (string-to-number number)))
+		 number-word))
+
+(let ((case-fold-search t))
+	(cl-assert
+	 (equal
+		(with-temp-buffer
+			(insert "four")
+			(goto-char (point-min))
+			(peg-run (peg number)))
+		'(4))))
+#+end_src
+
+Let's get it to work for numbers like "forty-two", "forty two", and "three hundred thousand five hundred five". =incf= needs Emacs 31, but you can swap in =cl-incf= otherwise.
+
+#+begin_src emacs-lisp :lexical t :results silent :tangle "~/proj/speech-commands-peg/scpeg-core.el"
+(defun scpeg-parse-number-words (values)
+	"Combine VALUES into one number."
+	(let ((total 0)
+				(current 0))
+		(dolist (v values)
+			(cond
+			 ((< v 100) (incf current v))
+			 ((= v 100) (setq current (* (max current 1) 100)))
+			 ;; more than 100
+			 (t (setq total (+ total (* (max current 1) v))
+								current 0))))
+		(+ total current)))
+
+(define-peg-rule
+		compound-number-words ()
+		(list number-word (* sp (opt "and" sp) number-word))
+		`(numbers --
+							(scpeg-parse-number-words numbers)
+							))
+(define-peg-rule number ()
+								 (or
+									(and (substring (and sign digit (* digit)))
+											 `(number -- (string-to-number number)))
+									compound-number-words))
+#+end_src
+
+#+begin_src emacs-lisp :lexical t :results silent
+(let ((case-fold-search t))
+	(cl-assert
+	 (equal
+		(with-temp-buffer
+			(insert "three hundred sixty-one million forty two thousand eight hundred five")
+			(goto-char (point-min))
+			(peg-run (peg number)))
+		'(361042805))))
+#+end_src
+
+#+RESULTS:
+:results:
+:end:
+
+Not that we need really large numbers for the Emacs voice commands I
+want to do lines, but anyway, now we can implement simple commands.
+Note that instead of doing an action here, we need to return a list of
+Elisp to evaluate because we want to run the code in the original
+buffer context instead of the temporary buffer that peg is using to
+parse.
+
+#+begin_src emacs-lisp :lexical t :results silent
+(define-peg-rule
+		kill-lines ()
+		(and "kill" sp number sp (or "lines" "line"))
+		`(lines --
+						`(let ((begin (line-beginning-position)))
+							 (forward-line (1- ,lines))
+							 (kill-region begin (min (point-max)
+																			 (1+ (line-end-position)))))))
+
+(define-peg-rule scpeg-command () (or kill-lines hello-world hello-name hello bye))
+#+end_src
+
+And now I can =M-x scpeg-run= =kill 2 lines= and do that.
+Although I feel like I should be returning some kind of lambda that I can =funcall= instead... Closures are probably the way to go, right? Anyway, gotta take the kid out, so that's all for now.
+
+Things to do next:
+
+- A macro would go a long way towards making it easy to define voice commands, including breaking things up with =sp=, defining the arguments, and returning the form to evaluate. I'd also like some kind of variable that keeps track of the rules with priorities so that I don't have to redefine =scpeg-command= myself.
+
+- The current command definitions don't guard against partial matches.
+
+Slowly getting the hang of it...
+
+https://github.com/sachac/speech-commands-peg
+* Emacs: More steps towards parsing voice commands with peg.el   :emacs:SpeechRecognition:elisp:
+:PROPERTIES:
+:EXPORT_DATE: 2026-12-29T19:27:31-0500
+:EXPORT_ELEVENTY_PERMALINK: /blog/2026/12/emacs-more-steps-towards-parsing-voice-commands-with-peg-el/
+:EXPORT_ELEVENTY_FILE_NAME: blog/2026/12/emacs-more-steps-towards-parsing-voice-commands-with-peg-el/
+:END:
+
+tldr: [[https://github.com/sachac/speech-commands-peg][code is on github]]; added a macro for defining rules
+
+We're back from the skating rink and the kiddo is deep into playing Pokémon, so I get to do more Emacs, yay! In [[https://sachachua.com/blog/2026/12/emacs-baby-steps-to-parsing-voice-commands-with-peg-el/][Emacs: Baby steps to parsing voice commands with peg.el]], we left off with:
+
+#+begin_src emacs-lisp :lexical t :results silent
+(define-peg-rule
+		kill-lines ()
+		(and "kill" sp number sp (or "lines" "line"))
+		`(lines --
+						`(let ((begin (line-beginning-position)))
+							 (forward-line (1- ,lines))
+							 (kill-region begin (min (point-max)
+																			 (1+ (line-end-position)))))))
+
+(define-peg-rule sc-command () (or kill-lines hello-world hello-name hello bye))
+#+end_src
+
+Time to make a macro. I like the syntax of =phony-defun=, which lets me define commands like this:
+
+#+begin_src emacs-lisp :lexical t :results silent
+(phony-defun row ("row" (number phony-stdlib--number-component))
+	"Go to row."
+	(goto-line (sacha-whisper-get-line-position number) nil t))
+#+end_src
+
+To make something similar, I can start with:
+
+#+begin_src emacs-lisp :lexical t :results silent :tangle "~/proj/speech-commands-peg/scpeg-core.el"
+(require 'peg)
+(eval-and-compile
+	(defun scpeg-expand-pattern (pattern)
+		"Return PATTERN with sp in between literal words and components."
+		(cond
+		 ((stringp pattern)
+			(let ((words (split-string pattern " +")))
+				(cons (car words)
+							(seq-mapcat (lambda (o)
+														(list 'sp o))
+													(cdr words)))))
+		 ((and pattern (listp pattern) (seq-every-p #'stringp pattern))
+			(scpeg-voice-expand-pattern (string-join pattern " ")))
+		 ((symbolp pattern) (list pattern))
+		 ((and pattern (listp pattern))
+			(cond
+			 ((eq (car pattern) 'or)
+				pattern)												; TODO: expand subpatterns
+			 ((= (length pattern) 1)
+				(scpeg-expand-pattern (car pattern)))
+			 (t
+				(append
+				 (scpeg-expand-pattern (car pattern))
+				 (seq-mapcat (lambda (o)
+											 (list 'sp				; TODO: expand subpatterns
+														 o))
+										 (cdr pattern)))))))))
+
+(ert-deftest scpeg-expand-pattern ()
+	"Test `scpeg-expand-pattern'."
+	(should (equal (scpeg-expand-pattern '("kill" (or "lines" "line")))
+								 '("kill" sp (or "lines" "line"))))
+	(should (equal (scpeg-expand-pattern '(or "lines" "line"))
+								 '(or "lines" "line")))
+	(should (equal (scpeg-expand-pattern "hello")
+								 '("hello")))
+	(should (equal (scpeg-expand-pattern '("hello"))
+								 '("hello")))
+	(should (equal (scpeg-expand-pattern "hello world")
+								 '("hello" sp "world")))
+	(should (equal (scpeg-expand-pattern '("hello world"))
+								 '("hello" sp "world")))
+	(should (equal (scpeg-expand-pattern '("hello" "world"))
+								 '("hello" sp "world")))
+	(should (equal (scpeg-expand-pattern '("row" number))
+								 '("row" sp number))))
+
+(eval-and-compile
+	(defun scpeg-get-args (pattern)
+		"Return a list of arguments in PATTERN aside from sp, literals, and operators."
+		(when (listp pattern)
+			(seq-keep
+			 (lambda (o)
+				 (cond
+					((or (stringp o)
+							 (member o '(or opt)))
+					 nil)
+					((symbolp o)
+					 o)
+					((and (consp o)
+								(symbolp (car o)))
+					 (car o))))
+			 pattern))))
+
+(ert-deftest scpeg-get-args ()
+	"Test `scpeg-get-args'."
+	(should (equal (scpeg-get-args "test")
+								 nil))
+	(should (equal (scpeg-get-args '("test" number))
+								 '(number)))
+	(should (equal (scpeg-get-args '("test" (number1 number) "and" (number2 number)))
+								 '(number1 number2))))
+#+end_src
+
+Let's try a first draft of the macro.
+
+#+begin_src emacs-lisp :lexical t :results silent
+(defmacro scpeg-defun (name pattern &rest rest)
+	"Define a command that you can call by voice or plain text.
+
+NAME is the unquoted name of the rule.
+
+When PATTERN is matched, BODY is evaluated. The value of matching the
+procedure is the value returned by BODY."
+	(declare (indent 2)
+					 (doc-string 3))
+	(let* ((doc (and (stringp (car rest)) (pop rest)))
+				 (args (scpeg-get-args pattern))
+				 ;; don't use phony keywords yet
+				 (body rest)
+				 ;; make the arguments available;
+				 ;; TODO: doublecheck I have them in the right order
+				 (bindings (mapcar (lambda (o) (list o (list '\, o)))
+													 args))
+				 (form (list '\` `(let ,bindings ,@body))))
+		`(define-peg-rule
+				 ,name ()
+				 ,@(scpeg-expand-pattern pattern)
+				 ,(list '\`
+								`(,@args -- ,form)))))
+#+end_src
+
+Now let's try the new commands.
+
+#+NAME: up-and-down
+#+begin_src emacs-lisp :lexical t :results silent
+(sc-voice-defun up ("up" number)
+	"Go up NUMBER lines."
+	(forward-line (- number)))
+(sc-voice-defun down ("down" number)
+	"Go down NUMBER lines."
+	(forward-line number))
+(define-peg-rule sc-command () (or down up kill-lines hello-world hello-name hello bye))
+;; (scpeg-run "up 5")
+;; (scpeg-run "up ten")
+;; (scpeg-run "down 2")
+#+end_src
+
+Next step is to have the macro add the commands to a variable so that we can redefine the peg-rule automatically.
+
+#+begin_src emacs-lisp :lexical t :results silent :tangle "~/proj/speech-commands-peg/scpeg-core.el"
+(defvar scpeg-commands nil "List of commands.")
+
+(eval-and-compile
+	(defun scpeg--split-keywords-rest (declaration-args)
+    "Split DECLARATION-ARGS into keyword arguments and rest arguments.
+
+Keyword arguments are assumed to occur first.  Returns a cons-cell with
+the car being a plist of the keyword arguments and the cdr the rest
+arguments.
+
+Copied from `phony--split-keywords-rest'."
+    (let ((arguments nil))
+      (while (keywordp (car declaration-args))
+        (push (seq-take declaration-args 2) arguments)
+        (setq declaration-args (seq-drop declaration-args 2)))
+      (cons (apply #'append arguments) declaration-args))))
+
+(defmacro scpeg-defun (name pattern &rest rest)
+	"Define a command that you can call by voice or plain text.
+
+NAME is the unquoted name of the rule.
+
+When PATTERN is matched, BODY is evaluated. The value of matching the
+procedure is the value returned by BODY.
+
+REST can include the following keywords:
+:depth N - follows the same meaning as `add-hook'
+  (-100 to 100, default 0, lower numbers are checked first)"
+	(declare (indent 2)
+					 (doc-string 3))
+	(let* ((doc (and (stringp (car rest)) (pop rest)))
+				 (args (scpeg-get-args pattern))
+				 (split-arguments (scpeg--split-keywords-rest rest))
+				 (params (car split-arguments))
+				 (body (cdr split-arguments))
+				 ;; make the arguments available
+				 (bindings (mapcar (lambda (o) (list o (list '\, o)))
+													 args))
+				 (form (list '\` `(let ,bindings ,@body))))
+		`(progn
+			 (add-hook 'scpeg-commands (quote ,name) ,(plist-get params :depth))
+			 (define-peg-rule
+					 ,name ()
+					 ,@(scpeg-expand-pattern pattern)
+					 ,(list '\`
+									`(,@args -- ,form)))
+			 (define-peg-rule scpeg-command () (or ,@scpeg-commands)))))
+
+(provide 'scpeg-core)
+#+end_src
+
+Now we can define commands. I'll need a lexical binding cookie in that file too.
+
+#+begin_src emacs-lisp :lexical t :results silent :tangle "~/proj/speech-commands-peg/scpeg-basic.el" :comments no
+;;; -*- lexical-binding: t -*-
+#+end_src
+
+Then the commands:
+
+#+begin_src emacs-lisp :lexical t :results silent :tangle "~/proj/speech-commands-peg/scpeg-basic.el"
+(require 'scpeg-core)
+(scpeg-defun up ("up" number)
+	"Go up NUMBER lines."
+	(forward-line (- number)))
+(scpeg-defun down-paragraph ("down" number "paragraph")
+	"Go down NUMBER paragraphs."
+	:depth -10
+	(forward-paragraph number))
+(scpeg-defun down ("down" number)
+	"Go down NUMBER lines."
+	(forward-line number))
+(sc-voice-defun up-paragraphs ("up" number "paragraph")
+	"Go up NUMBER paragraphs."
+	:depth -10
+	(forward-paragraph (- number)))
+
+;; (scpeg-run "up 5")
+;; (scpeg-run "up 42")
+;; (scpeg-run "up ten")
+;; (scpeg-run "down 2 paragraphs")
+;; (scpeg-run "up 2 paragraphs")
+;; (scpeg-run "down six")
+#+end_src
+
+This syntax is nowhere near as complex as [[https://github.com/ErikPrantare/phony.el][phony.el]], but it might be a good starting point for other experiments. My next step is to switch some of my commands to use it.
+
+https://github.com/sachac/speech-commands-peg
