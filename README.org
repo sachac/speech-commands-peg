@@ -576,6 +576,7 @@ Then the commands:
 ;; (scpeg-run "down 2 paragraphs")
 ;; (scpeg-run "up 2 paragraphs")
 ;; (scpeg-run "down six")
+(provide 'scpeg-basic)
 #+end_src
 
 This syntax is nowhere near as complex as [[https://github.com/ErikPrantare/phony.el][phony.el]], but it might be a good starting point for other experiments. My next step is to switch some of my commands to use it.

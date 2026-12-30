@@ -1,6 +1,6 @@
 ;;; -*- lexical-binding: t -*-
 
-;; [[file:../../sync/orgzly/posts.org::*Emacs: Baby steps to parsing voice commands with peg.el][Emacs: Baby steps to parsing voice commands with peg.el:7]]
+;; [[file:README.org::*Emacs: Baby steps to parsing voice commands with peg.el][Emacs: Baby steps to parsing voice commands with peg.el:7]]
 (defun scpeg-command-p (text)
   "Return non-nil if TEXT can be parsed by `scpeg-command'."
 	(with-temp-buffer
@@ -11,7 +11,7 @@
 			(error nil))))
 ;; Emacs: Baby steps to parsing voice commands with peg.el:7 ends here
 
-;; [[file:../../sync/orgzly/posts.org::*Emacs: Baby steps to parsing voice commands with peg.el][Emacs: Baby steps to parsing voice commands with peg.el:9]]
+;; [[file:README.org::*Emacs: Baby steps to parsing voice commands with peg.el][Emacs: Baby steps to parsing voice commands with peg.el:9]]
 (defun scpeg-run (text)
 	"Try to run commands in TEXT.
 Return TEXT if not parsed. This function can be added to `whisper-insert-text-at-point'."
@@ -25,7 +25,7 @@ Return TEXT if not parsed. This function can be added to `whisper-insert-text-at
 			nil))))
 ;; Emacs: Baby steps to parsing voice commands with peg.el:9 ends here
 
-;; [[file:../../sync/orgzly/posts.org::*Emacs: Baby steps to parsing voice commands with peg.el][Emacs: Baby steps to parsing voice commands with peg.el:11]]
+;; [[file:README.org::*Emacs: Baby steps to parsing voice commands with peg.el][Emacs: Baby steps to parsing voice commands with peg.el:11]]
 (defun scpeg-evaluate (text)
 	"Try to run commands in TEXT. Return the stack."
 	(with-temp-buffer
@@ -36,20 +36,20 @@ Return TEXT if not parsed. This function can be added to `whisper-insert-text-at
 ;; (scpeg-run "Hello world")
 ;; Emacs: Baby steps to parsing voice commands with peg.el:11 ends here
 
-;; [[file:../../sync/orgzly/posts.org::*Emacs: Baby steps to parsing voice commands with peg.el][Emacs: Baby steps to parsing voice commands with peg.el:12]]
+;; [[file:README.org::*Emacs: Baby steps to parsing voice commands with peg.el][Emacs: Baby steps to parsing voice commands with peg.el:12]]
 (define-peg-rule sp () (+ (or " " "," "-" "." "!")))
 ;; Emacs: Baby steps to parsing voice commands with peg.el:12 ends here
 
-;; [[file:../../sync/orgzly/posts.org::*Emacs: Baby steps to parsing voice commands with peg.el][Emacs: Baby steps to parsing voice commands with peg.el:14]]
+;; [[file:README.org::*Emacs: Baby steps to parsing voice commands with peg.el][Emacs: Baby steps to parsing voice commands with peg.el:14]]
 (define-peg-rule phrase () (substring (+ (any))))
 ;; Emacs: Baby steps to parsing voice commands with peg.el:14 ends here
 
-;; [[file:../../sync/orgzly/posts.org::*Emacs: Baby steps to parsing voice commands with peg.el][Emacs: Baby steps to parsing voice commands with peg.el:16]]
+;; [[file:README.org::*Emacs: Baby steps to parsing voice commands with peg.el][Emacs: Baby steps to parsing voice commands with peg.el:16]]
 (define-peg-rule sign () (or "+" "-" ""))
 (define-peg-rule digit () [0-9])
 ;; Emacs: Baby steps to parsing voice commands with peg.el:16 ends here
 
-;; [[file:../../sync/orgzly/posts.org::*Emacs: Baby steps to parsing voice commands with peg.el][Emacs: Baby steps to parsing voice commands with peg.el:19]]
+;; [[file:README.org::*Emacs: Baby steps to parsing voice commands with peg.el][Emacs: Baby steps to parsing voice commands with peg.el:19]]
 (eval-and-compile
 	(defconst scpeg-number-words
 		'(("sixty" . 60)
@@ -99,7 +99,7 @@ Return TEXT if not parsed. This function can be added to `whisper-insert-text-at
 		'(4))))
 ;; Emacs: Baby steps to parsing voice commands with peg.el:19 ends here
 
-;; [[file:../../sync/orgzly/posts.org::*Emacs: Baby steps to parsing voice commands with peg.el][Emacs: Baby steps to parsing voice commands with peg.el:20]]
+;; [[file:README.org::*Emacs: Baby steps to parsing voice commands with peg.el][Emacs: Baby steps to parsing voice commands with peg.el:20]]
 (defun scpeg-parse-number-words (values)
 	"Combine VALUES into one number."
 	(let ((total 0)
@@ -126,7 +126,7 @@ Return TEXT if not parsed. This function can be added to `whisper-insert-text-at
 									compound-number-words))
 ;; Emacs: Baby steps to parsing voice commands with peg.el:20 ends here
 
-;; [[file:../../sync/orgzly/posts.org::*Emacs: More steps towards parsing voice commands with peg.el][Emacs: More steps towards parsing voice commands with peg.el:3]]
+;; [[file:README.org::*Emacs: More steps towards parsing voice commands with peg.el][Emacs: More steps towards parsing voice commands with peg.el:3]]
 (require 'peg)
 (eval-and-compile
 	(defun scpeg-expand-pattern (pattern)
@@ -201,7 +201,7 @@ Return TEXT if not parsed. This function can be added to `whisper-insert-text-at
 								 '(number1 number2))))
 ;; Emacs: More steps towards parsing voice commands with peg.el:3 ends here
 
-;; [[file:../../sync/orgzly/posts.org::*Emacs: More steps towards parsing voice commands with peg.el][Emacs: More steps towards parsing voice commands with peg.el:6]]
+;; [[file:README.org::*Emacs: More steps towards parsing voice commands with peg.el][Emacs: More steps towards parsing voice commands with peg.el:6]]
 (defvar scpeg-commands nil "List of commands.")
 
 (eval-and-compile
